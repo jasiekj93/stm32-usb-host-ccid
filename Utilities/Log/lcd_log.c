@@ -49,6 +49,7 @@
 /* Includes ------------------------------------------------------------------*/
 #include  <stdio.h>
 #include  "lcd_log.h"
+#include "usart.h"
 
 /** @addtogroup Utilities
   * @{
@@ -308,6 +309,8 @@ LCD_LOG_PUTCHAR
       
     }
   }
+  /*write UART*/
+  HAL_UART_Transmit(&huart1, (uint8_t *)&ch, 1, HAL_MAX_DELAY);
   return ch;
 }
   

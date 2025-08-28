@@ -30,12 +30,15 @@
 #define USBH_MAX_NUM_ENDPOINTS                2
 #define USBH_MAX_NUM_INTERFACES               2
 #define USBH_MAX_NUM_CONFIGURATION            1
-#define USBH_MAX_NUM_SUPPORTED_CLASS          1
+#define USBH_MAX_NUM_SUPPORTED_CLASS          2
 #define USBH_KEEP_CFG_DESCRIPTOR              0
-#define USBH_MAX_SIZE_CONFIGURATION           0x200
-#define USBH_MAX_DATA_BUFFER                  0x200
+#define USBH_MAX_SIZE_CONFIGURATION           0x400
+#define USBH_MAX_DATA_BUFFER                  0x400
 #define USBH_DEBUG_LEVEL                      2
 #define USBH_USE_OS                           0
+
+/* Increase USB reset timeout for problematic devices */
+#define USBH_DEV_RESET_TIMEOUT                3000U
 
 /* Exported constants ------------------------------------------------------- */
 /* Exported macro ----------------------------------------------------------- */
@@ -54,7 +57,7 @@
 /* DEBUG macros */
 #if (USBH_DEBUG_LEVEL > 0)
 #define USBH_UsrLog(...)   printf(__VA_ARGS__);\
-                           printf("\n");
+                           printf("\r\n");
 #else
 #define USBH_UsrLog(...)
 #endif
@@ -64,7 +67,7 @@
 
 #define USBH_ErrLog(...)   printf("ERROR: ") ;\
                            printf(__VA_ARGS__);\
-                           printf("\n");
+                           printf("\r\n");
 #else
 #define USBH_ErrLog(...)
 #endif

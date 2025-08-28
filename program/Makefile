@@ -26,6 +26,7 @@ $(wildcard *.c) \
 $(wildcard ../Src/*.c) \
 $(wildcard ../Drivers/STM32F7xx_HAL_Driver/Src/*.c) \
 $(wildcard ../Middlewares/ST/STM32_USB_Host_Library/Class/MSC/Src/*.c) \
+$(wildcard ../Middlewares/ST/STM32_USB_Host_Library/Class/CCID/Src/*.c) \
 $(wildcard ../Middlewares/ST/STM32_USB_Host_Library/Core/Src/*.c) \
 $(wildcard ../Middlewares/Third_Party/FatFs/src/*.c) \
 $(wildcard ../Drivers/BSP/STM32746G-Discovery/*.c) \
@@ -45,6 +46,7 @@ cxx_includes := \
 -I../Drivers/CMSIS/Device/ST/STM32F7xx/Include \
 -I../Drivers/CMSIS/Include \
 -I../Middlewares/ST/STM32_USB_Host_Library/Class/MSC/Inc \
+-I../Middlewares/ST/STM32_USB_Host_Library/Class/CCID/Inc \
 -I../Middlewares/ST/STM32_USB_Host_Library/Core/Inc \
 -I../Middlewares/Third_Party/FatFs/src \
 -I../Middlewares/Third_Party/FatFs/src/drivers \

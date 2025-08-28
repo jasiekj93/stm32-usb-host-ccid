@@ -20,15 +20,22 @@
 #ifndef __MAIN_H
 #define __MAIN_H
 
+#define VCP_RX_Pin GPIO_PIN_7
+#define VCP_RX_GPIO_Port GPIOB
+#define VCP_TX_Pin GPIO_PIN_9
+#define VCP_TX_GPIO_Port GPIOA
+
 /* Includes ----------------------------------------------------------------- */
 #include "stdio.h"
 #include "stm32746g_discovery.h"
 #include "lcd_log.h"
 #include "usbh_core.h"
 #include "usbh_msc.h"
+#include "usbh_ccid.h"
 #include "ff.h"
 #include "ff_gen_drv.h"
 #include "usbh_diskio_dma.h"
+#include "usart.h"
 
 /* Exported types ----------------------------------------------------------- */
 typedef enum

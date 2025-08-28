@@ -59,6 +59,9 @@ int main(void)
   /* Configure the System clock to have a frequency of 200 MHz */
   SystemClock_Config();
 
+    /* Initialize USART */
+  MX_USART1_UART_Init();
+
   /* Init MSC Application */
   MSC_InitApplication();
 
@@ -66,7 +69,8 @@ int main(void)
   USBH_Init(&hUSBHost, USBH_UserProcess, 0);
 
   /* Add Supported Class */
-  USBH_RegisterClass(&hUSBHost, USBH_MSC_CLASS);
+  // USBH_RegisterClass(&hUSBHost, USBH_MSC_CLASS);  // Temporarily disable MSC
+  USBH_RegisterClass(&hUSBHost, USBH_CCID_CLASS);   // Test CCID only first
 
   /* Start Host Process */
   USBH_Start(&hUSBHost);
@@ -79,6 +83,9 @@ int main(void)
 
     /* MSC Menu Process */
     MSC_MenuProcess();
+    
+    /* Add a small delay to prevent overwhelming the system */
+    HAL_Delay(1);
   }
 }
 
@@ -137,27 +144,80 @@ static void USBH_UserProcess(USBH_HandleTypeDef * phost, uint8_t id)
 
   case HOST_USER_DISCONNECTION:
     Appli_state = APPLICATION_DISCONNECT;
-    if (f_mount(NULL, "", 0) != FR_OK)
+    LCD_UsrLog("USB Device Disconnected\n");
+    if(phost->pActiveClass == USBH_MSC_CLASS)
     {
-      LCD_ErrLog("ERROR : Cannot DeInitialize FatFs! \n");
-    }
-    if (FATFS_UnLinkDriver(USBDISKPath) != 0)
-    {
-      LCD_ErrLog("ERROR : Cannot UnLink FatFS Driver! \n");
+        if (f_mount(NULL, "", 0) != FR_OK)
+        {
+        LCD_ErrLog("ERROR : Cannot DeInitialize FatFs! \n");
+        }
+        if (FATFS_UnLinkDriver(USBDISKPath) != 0)
+        {
+        LCD_ErrLog("ERROR : Cannot UnLink FatFS Driver! \n");
+        }
     }
     break;
 
   case HOST_USER_CLASS_ACTIVE:
-    Appli_state = APPLICATION_READY;
+    /* Check which class is active */
+    if (phost->pActiveClass == USBH_MSC_CLASS)
+    {
+      LCD_UsrLog("MSC Class Active - Mass Storage Device\n");
+      Appli_state = APPLICATION_READY;
+    }
+    else if (phost->pActiveClass == USBH_CCID_CLASS)
+    {
+      LCD_UsrLog("CCID Class Active - Smart Card Reader\n");
+      Appli_state = APPLICATION_READY;
+      /* You can add CCID-specific initialization here */
+    }
+    else
+    {
+      LCD_UsrLog("Unknown Class Active\n");
+      Appli_state = APPLICATION_READY;
+    }
     break;
 
   case HOST_USER_CONNECTION:
-    if (FATFS_LinkDriver(&USBH_Driver, USBDISKPath) == 0)
+    LCD_UsrLog("USB Device Connected - Detecting Class...\n");
+    
+    /* Add delay to let device stabilize */
+    HAL_Delay(100);
+    
+    /* Print device information for debugging */
+    if (phost->device.DevDesc.idVendor != 0)
     {
-      if (f_mount(&USBH_fatfs, "", 0) != FR_OK)
+      LCD_UsrLog("VID: %04Xh, PID: %04Xh\n", 
+                 phost->device.DevDesc.idVendor, 
+                 phost->device.DevDesc.idProduct);
+    }
+    
+    /* Only initialize FatFS for MSC devices */
+    /* We'll check the class after enumeration is complete */
+    break;
+
+  case HOST_USER_CLASS_SELECTED:
+    LCD_UsrLog("USB Device Class Selected\n");
+    
+    /* Initialize FatFS only for MSC class */
+    if (phost->pActiveClass == USBH_MSC_CLASS)
+    {
+      LCD_UsrLog("Initializing FatFS for MSC device...\n");
+      if (FATFS_LinkDriver(&USBH_Driver, USBDISKPath) == 0)
       {
-        LCD_ErrLog("ERROR : Cannot Initialize FatFs! \n");
+        if (f_mount(&USBH_fatfs, "", 0) != FR_OK)
+        {
+          LCD_ErrLog("ERROR : Cannot Initialize FatFs! \n");
+        }
+        else
+        {
+          LCD_UsrLog("FatFS initialized successfully\n");
+        }
       }
+    }
+    else if (phost->pActiveClass == USBH_CCID_CLASS)
+    {
+      LCD_UsrLog("CCID device ready for smart card operations\n");
     }
     break;
 
