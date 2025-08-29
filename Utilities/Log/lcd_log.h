@@ -99,18 +99,21 @@ typedef struct _LCD_LOG_line
                                  LCD_LineColor = LCD_COLOR_RED;\
                                  printf("ERROR: ") ;\
                                  printf(__VA_ARGS__);\
+                                 printf("\r\n");\
                                  LCD_LineColor = LCD_LOG_DEFAULT_COLOR;\
                                }while (0)
 
 #define  LCD_UsrLog(...)    do { \
 	                             LCD_LineColor = LCD_LOG_TEXT_COLOR;\
                                  printf(__VA_ARGS__);\
+                                 printf("\r\n");\
                                } while (0)
 
 
 #define  LCD_DbgLog(...)    do { \
                                  LCD_LineColor = LCD_COLOR_CYAN;\
                                  printf(__VA_ARGS__);\
+                                    printf("\r\n");\
                                  LCD_LineColor = LCD_LOG_DEFAULT_COLOR;\
                                }while (0)
 /**
