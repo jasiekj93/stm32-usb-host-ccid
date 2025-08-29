@@ -32,13 +32,23 @@
 #define USBH_MAX_NUM_CONFIGURATION            1
 #define USBH_MAX_NUM_SUPPORTED_CLASS          2
 #define USBH_KEEP_CFG_DESCRIPTOR              0
-#define USBH_MAX_SIZE_CONFIGURATION           0x400
-#define USBH_MAX_DATA_BUFFER                  0x400
+#define USBH_MAX_SIZE_CONFIGURATION           0x800  /* Increased from 0x400 for larger descriptors */
+#define USBH_MAX_DATA_BUFFER                  0x800  /* Increased from 0x400 for larger descriptors */
 #define USBH_DEBUG_LEVEL                      2
 #define USBH_USE_OS                           0
 
 /* Increase USB reset timeout for problematic devices */
 #define USBH_DEV_RESET_TIMEOUT                3000U
+
+/* Control transfer timeout (ms) - increase for slow devices */
+#ifndef USBH_CONTROL_TIMEOUT
+#define USBH_CONTROL_TIMEOUT                  5000U
+#endif
+
+/* NAK timeout for control transfers */
+#ifndef USBH_NAK_TIMEOUT
+#define USBH_NAK_TIMEOUT                      3000U
+#endif
 
 /* Exported constants ------------------------------------------------------- */
 /* Exported macro ----------------------------------------------------------- */

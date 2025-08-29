@@ -60,7 +60,7 @@ int main(void)
   SystemClock_Config();
 
     /* Initialize USART */
-  MX_USART1_UART_Init();
+  MX_USART6_UART_Init();
 
   /* Init MSC Application */
   MSC_InitApplication();
@@ -69,8 +69,8 @@ int main(void)
   USBH_Init(&hUSBHost, USBH_UserProcess, 0);
 
   /* Add Supported Class */
-  // USBH_RegisterClass(&hUSBHost, USBH_MSC_CLASS);  // Temporarily disable MSC
-  USBH_RegisterClass(&hUSBHost, USBH_CCID_CLASS);   // Test CCID only first
+  USBH_RegisterClass(&hUSBHost, USBH_MSC_CLASS);   // Re-enable MSC for testing
+  USBH_RegisterClass(&hUSBHost, USBH_CCID_CLASS);  // Keep CCID enabled
 
   /* Start Host Process */
   USBH_Start(&hUSBHost);
@@ -84,8 +84,72 @@ int main(void)
     /* MSC Menu Process */
     MSC_MenuProcess();
     
-    /* Add a small delay to prevent overwhelming the system */
-    HAL_Delay(1);
+    /* Debug: Periodically log USB host state for troubleshooting */
+    static uint32_t debug_counter = 0;
+    static HOST_StateTypeDef last_state = HOST_IDLE;
+    static ENUM_StateTypeDef last_enum_state = ENUM_IDLE;
+    static CMD_StateTypeDef last_req_state = CMD_SEND;
+    
+    if (++debug_counter >= 2500)  /* Every ~5 seconds (2ms * 2500) */
+    {
+      debug_counter = 0;
+      
+      /* Log state changes */
+      if (hUSBHost.gState != last_state || 
+          hUSBHost.EnumState != last_enum_state ||
+          hUSBHost.RequestState != last_req_state)
+      {
+        LCD_UsrLog("USB States - Host:%d Enum:%d Req:%d Ctrl:%d\n", 
+                   hUSBHost.gState, hUSBHost.EnumState, 
+                   hUSBHost.RequestState, hUSBHost.Control.state);
+        
+        last_state = hUSBHost.gState;
+        last_enum_state = hUSBHost.EnumState;
+        last_req_state = hUSBHost.RequestState;
+        
+        /* If stuck in enumeration, show control transfer details */
+        if (hUSBHost.gState == HOST_ENUMERATION)
+        {
+          LCD_UsrLog("Control: timer=%lu, errorcount=%d\n", 
+                     hUSBHost.Control.timer, hUSBHost.Control.errorcount);
+        }
+      }
+      
+      /* Special case: if states haven't changed for a while, show periodic status */
+      static uint32_t stuck_counter = 0;
+      if (hUSBHost.gState == HOST_ENUMERATION && hUSBHost.RequestState == CMD_WAIT)
+      {
+        if (++stuck_counter >= 3)  /* After 15 seconds of no progress */
+        {
+          stuck_counter = 0;
+          LCD_UsrLog("STUCK: Host in enumeration, Req=CMD_WAIT, Ctrl=%d\n", 
+                     hUSBHost.Control.state);
+          LCD_UsrLog("Timer: %lu, Error count: %d\n", 
+                     hUSBHost.Timer, hUSBHost.Control.errorcount);
+                     
+          /* Force recovery if stuck too long */
+          if (hUSBHost.Control.errorcount < 2)  /* USBH_MAX_ERROR_COUNT = 0x02U */
+          {
+            LCD_UsrLog("Forcing control transfer reset...\n");
+            hUSBHost.Control.state = CTRL_ERROR;  /* Force error state to trigger retry */
+          }
+          else
+          {
+            LCD_UsrLog("Max errors reached, forcing host restart...\n");
+            USBH_Stop(&hUSBHost);
+            HAL_Delay(500);
+            USBH_Start(&hUSBHost);
+          }
+        }
+      }
+      else
+      {
+        stuck_counter = 0;
+      }
+    }
+    
+    /* Add a small delay to prevent overwhelming the system and device */
+    HAL_Delay(2);
   }
 }
 
@@ -140,11 +204,16 @@ static void USBH_UserProcess(USBH_HandleTypeDef * phost, uint8_t id)
   switch (id)
   {
   case HOST_USER_SELECT_CONFIGURATION:
+    LCD_UsrLog("Configuration Selected\n");
     break;
 
   case HOST_USER_DISCONNECTION:
     Appli_state = APPLICATION_DISCONNECT;
     LCD_UsrLog("USB Device Disconnected\n");
+    
+    /* Add delay before next connection attempt */
+    HAL_Delay(200);
+    
     if(phost->pActiveClass == USBH_MSC_CLASS)
     {
         if (f_mount(NULL, "", 0) != FR_OK)
@@ -181,8 +250,8 @@ static void USBH_UserProcess(USBH_HandleTypeDef * phost, uint8_t id)
   case HOST_USER_CONNECTION:
     LCD_UsrLog("USB Device Connected - Detecting Class...\n");
     
-    /* Add delay to let device stabilize */
-    HAL_Delay(100);
+    /* Add longer delay to let device fully stabilize */
+    HAL_Delay(500);
     
     /* Print device information for debugging */
     if (phost->device.DevDesc.idVendor != 0)
@@ -190,6 +259,10 @@ static void USBH_UserProcess(USBH_HandleTypeDef * phost, uint8_t id)
       LCD_UsrLog("VID: %04Xh, PID: %04Xh\n", 
                  phost->device.DevDesc.idVendor, 
                  phost->device.DevDesc.idProduct);
+      LCD_UsrLog("Device Class: %02Xh, SubClass: %02Xh\n",
+                 phost->device.DevDesc.bDeviceClass,
+                 phost->device.DevDesc.bDeviceSubClass);
+      LCD_UsrLog("Max Packet Size: %d\n", phost->device.DevDesc.bMaxPacketSize);
     }
     
     /* Only initialize FatFS for MSC devices */
@@ -221,7 +294,19 @@ static void USBH_UserProcess(USBH_HandleTypeDef * phost, uint8_t id)
     }
     break;
 
+  case HOST_USER_UNRECOVERED_ERROR:
+    LCD_ErrLog("UNRECOVERED ERROR: USB Host operation failed\n");
+    LCD_UsrLog("Attempting to recover...\n");
+    
+    /* Try to recover by restarting the USB host */
+    HAL_Delay(1000);
+    USBH_Stop(phost);
+    HAL_Delay(500);
+    USBH_Start(phost);
+    break;
+
   default:
+    LCD_UsrLog("Unknown User Process ID: %d\n", id);
     break;
   }
 }

@@ -6,7 +6,7 @@
     "configurations": [
 
         {
-            "name": "Cortex Debug",
+            "name": "ST-Link",
             "cwd": "${workspaceFolder}",
             "executable": "./bin/ArmM7/debug/program.elf",
             "request": "launch",
@@ -15,6 +15,17 @@
             "servertype": "stutil",
             "device": "STM32F746NG",
             "interface": "swd",
+        },
+        {
+            "name": "JLink",
+            "cwd": "${workspaceFolder}",
+            "executable": "./bin/ArmM7/debug/program.elf",
+            "request": "launch",
+            "type": "cortex-debug",
+            "runToEntryPoint": "main",
+            "servertype": "jlink",
+            "interface": "swd",
+            "device": "STM32F746NG",
         }
     ]
 }

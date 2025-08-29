@@ -928,6 +928,7 @@ static USBH_StatusTypeDef USBH_HandleEnum(USBH_HandleTypeDef *phost)
       ReqStatus = USBH_Get_CfgDesc(phost, USB_CONFIGURATION_DESC_SIZE);
       if (ReqStatus == USBH_OK)
       {
+        USBH_UsrLog("Basic config desc OK, wTotalLength=%d", phost->device.CfgDesc.wTotalLength);
         phost->EnumState = ENUM_GET_FULL_CFG_DESC;
       }
       else if (ReqStatus == USBH_NOT_SUPPORTED)
@@ -959,14 +960,32 @@ static USBH_StatusTypeDef USBH_HandleEnum(USBH_HandleTypeDef *phost)
 
     case ENUM_GET_FULL_CFG_DESC:
       /* get FULL config descriptor (config, interface, endpoints) */
-      ReqStatus = USBH_Get_CfgDesc(phost, phost->device.CfgDesc.wTotalLength);
+      USBH_UsrLog("Getting full config descriptor, length=%d (attempt %d)", 
+                  phost->device.CfgDesc.wTotalLength,
+                  phost->device.EnumCnt + 1);
+      
+      /* Safety check: if wTotalLength is too large, try with maximum buffer size */
+      uint16_t request_length = phost->device.CfgDesc.wTotalLength;
+      if (request_length > USBH_MAX_SIZE_CONFIGURATION)
+      {
+        USBH_UsrLog("Warning: wTotalLength (%d) > buffer size (%d), limiting request", 
+                    request_length, USBH_MAX_SIZE_CONFIGURATION);
+        request_length = USBH_MAX_SIZE_CONFIGURATION;
+      }
+      
+      ReqStatus = USBH_Get_CfgDesc(phost, request_length);
       if (ReqStatus == USBH_OK)
       {
         phost->EnumState = ENUM_GET_MFC_STRING_DESC;
+        phost->device.EnumCnt = 0U; /* Reset error counter on success */
       }
       else if (ReqStatus == USBH_NOT_SUPPORTED)
       {
         USBH_ErrLog("Control error: Get Device configuration descriptor request failed");
+        USBH_UsrLog("Failed length: %d, Buffer size: %d, Attempt: %d", 
+                    request_length, 
+                    sizeof(phost->device.CfgDesc_Raw),
+                    phost->device.EnumCnt + 1);
         phost->device.EnumCnt++;
         if (phost->device.EnumCnt > 3U)
         {
@@ -980,14 +999,25 @@ static USBH_StatusTypeDef USBH_HandleEnum(USBH_HandleTypeDef *phost)
           (void)USBH_FreePipe(phost, phost->Control.pipe_out);
           (void)USBH_FreePipe(phost, phost->Control.pipe_in);
 
-          /* Reset the USB Device */
+          /* Reset the USB Device - go back to the beginning */
+          USBH_UsrLog("Retrying enumeration from the beginning...");
           phost->EnumState = ENUM_IDLE;
-          phost->gState = HOST_IDLE;
+          phost->RequestState = CMD_SEND;
+          
+          /* Add delay before retry */
+          HAL_Delay(100);
+          USBH_LL_ResetPort(phost);
         }
+      }
+      else if (ReqStatus == USBH_BUSY)
+      {
+        /* Keep waiting - don't increment EnumCnt for BUSY status */
+        USBH_UsrLog("Control request still busy...");
       }
       else
       {
-        /* .. */
+        /* Other error statuses */
+        USBH_UsrLog("Control request returned status: %d", ReqStatus);
       }
       break;
 

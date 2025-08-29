@@ -24,6 +24,10 @@
 #define VCP_RX_GPIO_Port GPIOB
 #define VCP_TX_Pin GPIO_PIN_9
 #define VCP_TX_GPIO_Port GPIOA
+#define ARDUINO_RX_D0_Pin GPIO_PIN_7
+#define ARDUINO_RX_D0_GPIO_Port GPIOC
+#define ARDUINO_TX_D1_Pin GPIO_PIN_6
+#define ARDUINO_TX_D1_GPIO_Port GPIOC
 
 /* Includes ----------------------------------------------------------------- */
 #include "stdio.h"

@@ -131,19 +131,35 @@ USBH_StatusTypeDef USBH_Get_CfgDesc(USBH_HandleTypeDef *phost, uint16_t length)
   USBH_StatusTypeDef status;
   uint8_t *pData = phost->device.CfgDesc_Raw;
 
+  USBH_UsrLog("USBH_Get_CfgDesc: requesting %d bytes, buffer size %d", length, sizeof(phost->device.CfgDesc_Raw));
+
   if (length > sizeof(phost->device.CfgDesc_Raw))
   {
     USBH_ErrLog("Control error: Get configuration Descriptor failed, data buffer size issue");
     return USBH_NOT_SUPPORTED;
   }
 
+  USBH_UsrLog("Calling USBH_GetDescriptor...");
   status = USBH_GetDescriptor(phost, (USB_REQ_RECIPIENT_DEVICE | USB_REQ_TYPE_STANDARD),
                               USB_DESC_CONFIGURATION, pData, length);
+  USBH_UsrLog("USBH_GetDescriptor returned: %d", status);
 
   if (status == USBH_OK)
   {
     /* Commands successfully sent and Response Received  */
+    USBH_UsrLog("Parsing configuration descriptor...");
+    
+    /* Debug: dump first 32 bytes of received data */
+    USBH_UsrLog("Raw config data (first 32 bytes):");
+    for (int i = 0; i < MIN(32, length); i += 8)
+    {
+      USBH_UsrLog("%02X %02X %02X %02X %02X %02X %02X %02X", 
+                  pData[i], pData[i+1], pData[i+2], pData[i+3],
+                  pData[i+4], pData[i+5], pData[i+6], pData[i+7]);
+    }
+    
     status = USBH_ParseCfgDesc(phost, pData, length);
+    USBH_UsrLog("USBH_ParseCfgDesc returned: %d", status);
   }
 
   return status;
@@ -437,8 +453,11 @@ static USBH_StatusTypeDef USBH_ParseCfgDesc(USBH_HandleTypeDef *phost, uint8_t *
   uint8_t                      if_ix = 0U;
   uint8_t                      ep_ix = 0U;
 
+  USBH_UsrLog("Parsing config descriptor: length=%d", length);
+
   if (buf == NULL)
   {
+    USBH_UsrLog("Parse error: buf is NULL");
     return USBH_FAIL;
   }
 
@@ -447,6 +466,7 @@ static USBH_StatusTypeDef USBH_ParseCfgDesc(USBH_HandleTypeDef *phost, uint8_t *
   /* Make sure that the Configuration descriptor's bLength is equal to USB_CONFIGURATION_DESC_SIZE */
   if (pdesc->bLength != USB_CONFIGURATION_DESC_SIZE)
   {
+    USBH_UsrLog("Warning: Config desc bLength=%d, expected=%d", pdesc->bLength, USB_CONFIGURATION_DESC_SIZE);
     pdesc->bLength = USB_CONFIGURATION_DESC_SIZE;
   }
 
@@ -460,14 +480,22 @@ static USBH_StatusTypeDef USBH_ParseCfgDesc(USBH_HandleTypeDef *phost, uint8_t *
   cfg_desc->bmAttributes        = *(uint8_t *)(buf + 7U);
   cfg_desc->bMaxPower           = *(uint8_t *)(buf + 8U);
 
+  USBH_UsrLog("Config: bLength=%d, bDescType=%d, wTotalLength=%d, bNumInterfaces=%d",
+              cfg_desc->bLength, cfg_desc->bDescriptorType, 
+              cfg_desc->wTotalLength, cfg_desc->bNumInterfaces);
+
   if (length > USB_CONFIGURATION_DESC_SIZE)
   {
     ptr = USB_LEN_CFG_DESC;
     pif = (USBH_InterfaceDescTypeDef *)NULL;
 
+    USBH_UsrLog("Parsing interfaces and endpoints...");
+    
     while ((if_ix < USBH_MAX_NUM_INTERFACES) && (ptr < cfg_desc->wTotalLength))
     {
       pdesc = USBH_GetNextDesc((uint8_t *)(void *)pdesc, &ptr);
+      USBH_UsrLog("Found descriptor at ptr=%d: type=0x%02X, length=%d", ptr-pdesc->bLength, pdesc->bDescriptorType, pdesc->bLength);
+      
       if (pdesc->bDescriptorType == USB_DESC_TYPE_INTERFACE)
       {
         /* Make sure that the interface descriptor's bLength is equal to USB_INTERFACE_DESC_SIZE */
@@ -479,12 +507,18 @@ static USBH_StatusTypeDef USBH_ParseCfgDesc(USBH_HandleTypeDef *phost, uint8_t *
         pif = &cfg_desc->Itf_Desc[if_ix];
         USBH_ParseInterfaceDesc(pif, (uint8_t *)(void *)pdesc);
 
+        USBH_UsrLog("Interface %d: Class=0x%02X, SubClass=0x%02X, Protocol=0x%02X, NumEndpoints=%d",
+                    if_ix, pif->bInterfaceClass, pif->bInterfaceSubClass, 
+                    pif->bInterfaceProtocol, pif->bNumEndpoints);
+
         ep_ix = 0U;
         pep = (USBH_EpDescTypeDef *)NULL;
 
         while ((ep_ix < USBH_MAX_NUM_ENDPOINTS) && (ep_ix < pif->bNumEndpoints) && (ptr < cfg_desc->wTotalLength))
         {
           pdesc = USBH_GetNextDesc((uint8_t *)(void *)pdesc, &ptr);
+          USBH_UsrLog("  Parsing endpoint %d: Found desc type=0x%02X, length=%d at ptr=%d (total=%d)", 
+                      ep_ix, pdesc->bDescriptorType, pdesc->bLength, ptr-pdesc->bLength, cfg_desc->wTotalLength);
 
           if (pdesc->bDescriptorType == USB_DESC_TYPE_ENDPOINT)
           {
@@ -508,17 +542,44 @@ static USBH_StatusTypeDef USBH_ParseCfgDesc(USBH_HandleTypeDef *phost, uint8_t *
             pep = &cfg_desc->Itf_Desc[if_ix].Ep_Desc[ep_ix];
 
             status = USBH_ParseEPDesc(phost, pep, (uint8_t *)(void *)pdesc);
+            USBH_UsrLog("    Endpoint %d parsed: addr=0x%02X, type=0x%02X, maxPacket=%d", 
+                        ep_ix, pep->bEndpointAddress, pep->bmAttributes, pep->wMaxPacketSize);
 
             ep_ix++;
           }
+          else
+          {
+            USBH_UsrLog("  Skipping non-endpoint descriptor: type=0x%02X", pdesc->bDescriptorType);
+          }
         }
+        
+        USBH_UsrLog("Endpoint parsing finished: ep_ix=%d, ptr=%d, wTotalLength=%d", 
+                    ep_ix, ptr, cfg_desc->wTotalLength);
 
         /* Check if the required endpoint(s) data are parsed */
         if (ep_ix < pif->bNumEndpoints)
         {
-          return USBH_NOT_SUPPORTED;
+          /* Special case for CCID devices: they often work with just 2 endpoints (bulk IN/OUT)
+           * even if they declare 3 endpoints in the interface descriptor.
+           * The 3rd endpoint (interrupt IN) is optional for many devices. */
+          if ((pif->bInterfaceClass == 0x0BU) && (ep_ix >= 2U))
+          {
+            USBH_UsrLog("CCID device: Found %d endpoints (expected %d), accepting with 2+ endpoints", 
+                        ep_ix, pif->bNumEndpoints);
+            /* Update the interface descriptor to reflect actual endpoint count */
+            pif->bNumEndpoints = ep_ix;
+          }
+          else
+          {
+            USBH_UsrLog("Parse error: Interface %d expected %d endpoints, found %d", 
+                        if_ix, pif->bNumEndpoints, ep_ix);
+            return USBH_NOT_SUPPORTED;
+          }
         }
 
+        USBH_UsrLog("Interface %d parsed: Class=%02X, SubClass=%02X, Protocol=%02X, Endpoints=%d",
+                    if_ix, pif->bInterfaceClass, pif->bInterfaceSubClass, 
+                    pif->bInterfaceProtocol, ep_ix);
         if_ix++;
       }
     }
@@ -526,10 +587,14 @@ static USBH_StatusTypeDef USBH_ParseCfgDesc(USBH_HandleTypeDef *phost, uint8_t *
     /* Check if the required interface(s) data are parsed */
     if (if_ix < MIN(cfg_desc->bNumInterfaces, (uint8_t)USBH_MAX_NUM_INTERFACES))
     {
+      USBH_UsrLog("Parse error: Expected %d interfaces, found %d", cfg_desc->bNumInterfaces, if_ix);
       return USBH_NOT_SUPPORTED;
     }
+    
+    USBH_UsrLog("Successfully parsed %d interfaces", if_ix);
   }
 
+  USBH_UsrLog("Parse complete: status=%d", status);
   return status;
 }
 
